@@ -1,15 +1,21 @@
 'use client';
 import {useState,useEffect,useCallback} from 'react';
 async function api(a,d={}){const r=await fetch('/api/act',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a,...d})});return {ok:r.ok,...(await r.json().catch(()=>({err:'Server error'})))}}
-const fmt=s=>{s=Math.max(0,Math.floor(s));return `${Math.floor(s/3600)}:${String(Math.floor(s%3600/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`};
+const fmt=s=>{s=Math.max(0,Math.floor(s));if(s>=172800)return `${Math.floor(s/86400)}d ${Math.floor(s%86400/3600)}h ${Math.floor(s%3600/60)}m`;return `${Math.floor(s/3600)}:${String(Math.floor(s%3600/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`};
 const gen=()=>{const c='abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789',a=crypto.getRandomValues(new Uint32Array(16));return [...a].map(n=>c[n%c.length]).join('')};
 const T=x=>new Date(x).getTime();
 const PRE={impulse:'Impulse guard: 30 min wait, phrase',standard:'Standard: 24 h, 2 check-ins, reflection, phrase',strict:'Strict: 72 h, 3 daily check-ins, reflection, phrase'};
 const toJpeg=f=>new Promise(res=>{const i=new Image();i.onload=()=>{const k=Math.min(1,1200/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',.7))};i.src=URL.createObjectURL(f)});
-const Secret=({s})=>s.kind==='photo'?<img src={s.secret} alt="" style={{maxWidth:'100%',borderRadius:4}}/>:<div className="secret">{s.secret}</div>;
+const Secret=({s})=>s.kind==='photo'?<img src={s.secret} alt="Revealed" style={{maxWidth:'100%',borderRadius:8}}/>:<div className="secret">{s.secret}</div>;
 
-const Logo=({s=34})=><svg width={s} height={s} viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="none" stroke="currentColor" strokeWidth="3"/><circle cx="24" cy="24" r="12" fill="none" stroke="currentColor" strokeWidth="3" strokeDasharray="6 4"/><rect x="21.5" y="3" width="5" height="9" rx="1.5" fill="var(--warn)"/><circle cx="24" cy="24" r="4" fill="var(--warn)"/></svg>;
-const Steps=({list})=>{const c=list.findIndex(x=>!x[1]);return <ol className="steps">{list.map(([n,dn],i)=><li key={n} className={dn?'done':i===c?'now':''}>{dn?'✓ ':''}{n}</li>)}</ol>};
+const IC={lock:'M7 11V8a5 5 0 0110 0v3M5 11h14v9H5z',shield:'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z',clock:'M12 7v5l3 2M12 21a9 9 0 100-18 9 9 0 000 18z',check:'M5 12.5l4.5 4.5L19 7.5',user:'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 4-6 8-6s8 2 8 6',plus:'M12 5v14M5 12h14',out:'M10 5H5v14h5M15 8l4 4-4 4M19 12H9',eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 100-6 3 3 0 000 6z',key:'M15 7a4 4 0 11-3.2 6.4L4 21H3v-3l8-8A4 4 0 0115 7z'};
+const Ico=({n})=><svg className="ico" viewBox="0 0 24 24" aria-hidden="true"><path d={IC[n]}/></svg>;
+const Logo=({s=34})=><svg className="logo" width={s} height={s} viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="none" stroke="currentColor" strokeWidth="3"/><circle cx="24" cy="24" r="12" fill="none" stroke="currentColor" strokeWidth="3" strokeDasharray="6 4"/><rect x="21.5" y="3" width="5" height="9" rx="1.5" fill="var(--amber)"/><circle cx="24" cy="24" r="4" fill="var(--amber)"/></svg>;
+const Doors=({list})=>{const c=list.findIndex(x=>!x[1]);return <ol className="doors">{list.map(([n,dn],i)=><li key={n} className={dn?'done':i===c?'now':''}><span className="node">{dn?<Ico n="check"/>:i+1}</span><span>{n}</span></li>)}</ol>};
+const Gauge=({value,label,sub})=>{const R=52,C=2*Math.PI*R;return <div className="gauge"><svg viewBox="0 0 132 132" aria-hidden="true">
+  {Array.from({length:60},(_,i)=>{const a=i/60*2*Math.PI,l=i%5===0?6:3;return <line key={i} className="tick" x1={66+Math.sin(a)*(63-l)} y1={66-Math.cos(a)*(63-l)} x2={66+Math.sin(a)*63} y2={66-Math.cos(a)*63}/>})}
+  <circle className="g-track" cx="66" cy="66" r={R}/><circle className="g-val" cx="66" cy="66" r={R} strokeDasharray={C} strokeDashoffset={C*(1-value)} transform="rotate(-90 66 66)"/></svg>
+  <div className="g-txt"><b>{label}</b><span>{sub}</span></div></div>};
 
 export default function Home(){
   const [view,setView]=useState('loading'),[tab,setTab]=useState('vaults'),[me,setMe]=useState(null);
@@ -36,21 +42,25 @@ export default function Home(){
     else{const r=await api('reset',au);if(r.ok){setMode('login');setAu({...au,pw:'',code:''});setMsg('Password changed. Log in.')}else setErr(r.err)}};
 
   if(view==='loading')return <main className="narrow"><p className="sub">Loading…</p></main>;
-  if(view==='auth')return <main className="narrow"><div className="hero"><Logo s={56}/><h1>Airlock</h1><p className="sub">Lock away what you cannot be trusted with in a weak moment.</p></div>
-    <form className="card" onSubmit={e=>{e.preventDefault();go()}}>
-      <h2>{{login:'Log in',signup:'Create your account',forgot:'Reset your password'}[mode==='reset'?'forgot':mode]}</h2>
+  if(view==='auth')return <div className="split"><aside className="brandpane"><div className="bp-in"><Logo s={46}/><h1>Airlock</h1>
+      <p className="lead">Put what you cannot be trusted with in a weak moment behind a waiting room.</p>
+      <ul className="points"><li><Ico n="clock"/><span><b>Time you cannot skip.</b> Waits run on the server, so changing your phone's clock does nothing.</span></li>
+        <li><Ico n="check"/><span><b>Effort that proves intent.</b> Check-ins, a written reflection, and reading tasks.</span></li>
+        <li><Ico n="user"/><span><b>A person in the loop.</b> A keyholder you choose approves every reveal.</span></li></ul></div></aside>
+    <section className="formpane"><form className="authcard" onSubmit={e=>{e.preventDefault();go()}}>
+      <h2>{{login:'Welcome back',signup:'Create your account',forgot:'Reset your password'}[mode==='reset'?'forgot':mode]}</h2>
+      <p className="sub">{{login:'Log in to your vaults.',signup:'Two-factor login is set up right after.',forgot:'Prove it is you with your authenticator or a recovery code.'}[mode==='reset'?'forgot':mode]}</p>
       {msg&&<p className="ok">{msg}</p>}
       <label>Username<input autoComplete="username" autoCapitalize="none" value={au.username} onChange={set('username')} required/></label>
       {mode==='forgot'&&<label>2FA code or recovery code<input autoComplete="one-time-code" value={au.code} onChange={set('code')} required/></label>}
       <label>{mode==='forgot'?'New password (10+ characters)':mode==='signup'?'Password (10+ characters)':'Password'}<input type="password" autoComplete={mode==='login'?'current-password':'new-password'} value={au.pw} onChange={set('pw')} required/></label>
       {mode==='login'&&need&&<label>2FA code or recovery code<input autoComplete="one-time-code" value={au.code} onChange={set('code')} autoFocus/></label>}
       <button type="submit" className="wide">{{login:'Log in',signup:'Create account',forgot:'Set new password'}[mode]}</button>
-      {err&&<p className="err" role="alert">{err}</p>}
+      {err&&<p className="err" role="alert" style={{marginTop:12}}>{err}</p>}
       <div className="links">
         {mode!=='login'&&<button type="button" className="link" onClick={()=>sw('login')}>Log in</button>}
         {mode!=='signup'&&<button type="button" className="link" onClick={()=>sw('signup')}>Create account</button>}
-        {mode==='login'&&<button type="button" className="link" onClick={()=>sw('forgot')}>Forgot password</button>}</div>
-      {mode==='forgot'&&<p className="mute">There is no email reset. You prove it is you with your authenticator code or one of your saved recovery codes.</p>}</form></main>;
+        {mode==='login'&&<button type="button" className="link" onClick={()=>sw('forgot')}>Forgot password</button>}</div></form></section></div>;
   if(view==='setup')return <main className="narrow"><div className="hero"><Logo s={56}/><h1>Two-factor login</h1><p className="sub">Required. Airlock stays closed until this is on.</p></div>
     <div className="card">{codes?<><p className="note">Save these recovery codes now. Each works once if you lose your phone. They will not be shown again.</p>
       <div className="secret small">{codes.join('   ')}</div><button className="wide" onClick={()=>{setCodes(null);setView('app')}}>I saved them</button></>
@@ -65,13 +75,16 @@ export default function Home(){
   if(!d)return <main className="narrow"><p className="sub">Loading…</p></main>;
   const cap=f.mode==='capsule';
   const act=async(a,rid)=>{setErr('');const r=await api(a,{rid});if(!r.ok)setErr(r.err||'Failed');load()};
-  return <main>
-    <header className="top"><div className="brand"><Logo/><span>Airlock</span></div><span className="who">{me?.username}</span></header>
-    <nav className="tabs">{[['vaults','My vaults'],['keyholder',`Keyholder${kh?.rows?.length?` · ${kh.rows.length}`:''}`],['security','Security']].map(([k,v])=><button key={k} className={tab===k?'on':''} onClick={()=>setTab(k)}>{v}</button>)}</nav>
+  const TABS=[['vaults','My vaults','lock'],['keyholder','Keyholder','shield'],['security','Security','key']];
+  return <>
+    <header className="appbar"><div className="bar-in"><div className="brand"><Logo s={28}/><span>Airlock</span></div>
+      <nav className="tabs">{TABS.map(([k,v,ic])=><button key={k} className={tab===k?'on':''} onClick={()=>setTab(k)}><Ico n={ic}/>{v}{k==='keyholder'&&kh?.rows?.length?` (${kh.rows.length})`:''}</button>)}</nav>
+      <div className="acct"><span className="who"><Ico n="user"/>{me?.username}</span><button className="icon" onClick={logout} aria-label="Log out" title="Log out"><Ico n="out"/></button></div></div></header>
+    <main className="wrap">
     {err&&<p className="err banner" role="alert">{err}</p>}
     {tab==='vaults'&&<>
-      <div className="stats"><div className="stat"><b>{d.days}</b><span>days since last reveal</span></div><div className="stat"><b>{d.cancelled}</b><span>requests cancelled</span></div></div>
-      {d.items.length===0&&<div className="card empty"><h2>Nothing locked yet</h2><p className="mute">Save a password, PIN or photo below. You will name a keyholder, someone you trust who must approve any reveal.</p></div>}
+      <p className="streak"><Ico n="shield"/><span>You have gone <b>{d.days} {d.days===1?'day':'days'}</b> since your last reveal and cancelled <b>{d.cancelled}</b> {d.cancelled===1?'request':'requests'}.</span></p>
+      {d.items.length===0&&<div className="card empty"><span className="badge"><Ico n="lock"/></span><h2>Nothing locked yet</h2><p className="mute">Save a password, PIN or photo below. You can name a keyholder now or add one later.</p></div>}
       {d.items.map(it=><Card key={it.id} it={it} d={d} now={now} run={run} show={show} setShow={setShow}/>)}
       <details className="card add" open={d.items.length===0}><summary>Add a secret</summary>
         <label>Name<input value={f.title} onChange={e=>setF({...f,title:e.target.value})}/></label>
@@ -89,7 +102,7 @@ export default function Home(){
         {cap&&<p className="mute">A capsule cannot be opened or deleted before its time.</p>}</details></>}
     {tab==='keyholder'&&<>
       <p className="sub">Requests from people who named you as their keyholder. Never approve unless you have verified them yourself.</p>
-      {(!kh||kh.rows.length===0)&&<div className="card empty"><h2>All quiet</h2><p className="mute">No active requests. This page refreshes by itself, so keep it open when someone is working through their steps.</p></div>}
+      {(!kh||kh.rows.length===0)&&<div className="card empty"><span className="badge"><Ico n="shield"/></span><h2>All quiet</h2><p className="mute">No active requests. This page refreshes by itself, so keep it open when someone is working through their steps.</p></div>}
       <div className="card"><h2>Your keyholder code</h2><p className="mute">Give this code to someone who wants you as their keyholder.</p><div className="secret small">{me?.kcode}</div></div>
       {kh?.rows.map(r=><section className="card" data-s={r.stage==='approve'&&!r.approved?'wait':''} key={r.id}><div className="chead"><h2>{r.title}</h2><span className={'chip '+(r.stage==='working'?'lock':r.approved?'ok':'wait')}>{r.stage==='working'?'In progress':r.approved?'Approved':'Needs you'}</span></div>
         <p className="mute">From {r.owner}. Started {new Date(r.started).toLocaleString()}. {r.progress}</p>
@@ -105,7 +118,7 @@ export default function Home(){
       <label>New password (10+ characters)<input type="password" autoComplete="new-password" value={cp.nw} onChange={e=>setCp({...cp,nw:e.target.value})}/></label>
       <button type="submit" disabled={!cp.old||!cp.nw}>Change password</button>
       {msg&&<p className="ok">{msg}</p>}<div style={{marginTop:16}}><button type="button" className="ghost" onClick={logout}>Log out</button></div></form>}
-  </main>;
+  </main></>;
 }
 
 function Card({it,d,now,run,show,setShow}){
@@ -119,32 +132,36 @@ function Card({it,d,now,run,show,setShow}){
   const rev=!!revealed&&!cap;
   const st=cap?(unlock>0?['Sealed','lock']:['Open','ok']):r?(rev?['Revealed','warn']:r.phrase_at?(it.kh&&!r.approved?['Awaiting keyholder','wait']:['Ready','ok']):['In progress','wait']):['Locked','lock'];
   const steps=r?[['Wait',left<=0],...(n>0?[['Check-ins',ckOk]]:[]),...(it.reflect?[['Reflection',!!r.has_refl]]:[]),...(it.extras>0?[['Tasks',exDone]]:[]),['Phrase',!!r.phrase_at],...(it.kh?[['Keyholder',!!r.approved]]:[]),['Reveal',rev]]:null;
-  return <section className="card" data-s={st[1]}>
-    <div className="chead"><h2>{it.title}</h2><span className={'chip '+st[1]}>{st[0]}</span></div>
-    {steps&&<Steps list={steps}/>}
+  const ico=cap?(unlock>0?'lock':'eye'):r?(rev?'eye':'clock'):'lock';
+  return <section className="card item" data-s={st[1]}>
+    <div className="ihead"><span className="badge"><Ico n={ico}/></span><div className="ititle"><h2>{it.title}</h2>
+      <p>{cap?'Time capsule':PRE[it.preset].split(':')[0]}, {it.kh?`keyholder ${it.kh}`:'no keyholder'}</p></div><span className={'chip '+st[1]}>{st[0]}</span></div>
+    {steps&&<Doors list={steps}/>}
     {!cap&&!it.kh&&!r&&<AddKh onSave={c=>run('set_kh',{id:it.id,keyholder:c})}/>}
-    {it.kh&&<p className="mute">Keyholder: {it.kh} (permanent)</p>}
-    {cap&&unlock>0&&<><div className="clock">{fmt(unlock)}</div><p className="mute">Time capsule. Locked until {new Date(it.unlock_at).toLocaleString()}.</p></>}
+    {cap&&unlock>0&&<><div className="timer">{fmt(unlock)}</div><p className="mute">Sealed until {new Date(it.unlock_at).toLocaleString()}. It cannot be opened or deleted before then.</p></>}
     {cap&&unlock<=0&&!s&&<button onClick={async()=>{const x=await run('open',{id:it.id});if(x.ok)setShow({...show,[it.id]:{...x,until:'2999-01-01'}})}}>Open capsule</button>}
     {cap&&s&&<Secret s={s}/>}
     {!cap&&it.rotate_due&&!r&&<RotateBox onSave={x=>run('rotate',{id:it.id,secret:x})}/>}
-    {!cap&&!r&&!it.rotate_due&&<><p className="mute">{PRE[it.preset]}</p>
-      <button onClick={()=>run('request',{id:it.id})}>Request access</button>
-      <label className="mute">Change rules (weaker rules take 7 days)<select value={it.preset} onChange={e=>run('rules',{id:it.id,preset:e.target.value})}>{Object.entries(PRE).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
-      {it.pend_preset&&<p className="note">Weaker rules ({it.pend_preset}) apply on {new Date(it.pend_at).toLocaleString()}.</p>}</>}
-    {r&&left>0&&<><div className="clock">{fmt(left)}</div><div className="bar"><i style={{width:`${100-left/total*100}%`}}/></div><p className="mute">Cooldown running on server time.</p></>}
-    {r&&n>0&&!ckOk&&<div className="note">Check-ins {done}/{n}. {now<due?`Next opens in ${fmt((due-now)/1000)}.`:`Open now, closes in ${fmt((miss-now)/1000)}. Missing it resets progress.`}
-      <div><button disabled={now<due} onClick={()=>run('checkin',{id:it.id})}>I'm still sure</button></div></div>}
-    {r&&left<=0&&ckOk&&it.reflect&&!r.has_refl&&<Reflect onDone={t=>run('reflect',{id:it.id,text:t})}/>}
-    {r&&left<=0&&ckOk&&reflOk&&!exDone&&<Extra key={it.id+'-'+r.ex.filter(x=>x.done).length+'-'+r.ex.filter(x=>x.quiz).length} id={it.id} run={run} ex={r.ex}/>}
-    {r&&left<=0&&ckOk&&reflOk&&exDone&&!r.phrase_at&&<Phrase phrase={d.phrase} onDone={t=>run('phrase',{id:it.id,text:t})}/>}
+    {!cap&&!r&&!it.rotate_due&&<div className="panel"><p className="mute" style={{margin:0}}>{PRE[it.preset]}</p>
+      <div className="row"><button onClick={()=>run('request',{id:it.id})}>Request access</button></div>
+      <label>Change rules <span className="mute">(weaker rules take 7 days)</span><select value={it.preset} onChange={e=>run('rules',{id:it.id,preset:e.target.value})}>{Object.entries(PRE).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+      {it.pend_preset&&<p className="note">Weaker rules ({it.pend_preset}) apply on {new Date(it.pend_at).toLocaleString()}.</p>}</div>}
+    {r&&left>0&&<div className="gaugebox"><Gauge value={Math.min(1,Math.max(0,1-left/total))} label={fmt(left)} sub="until the next step"/>
+      <p className="mute" style={{flex:1,minWidth:180}}>The cooldown runs on server time, so changing your device clock does nothing. You can leave and come back.</p></div>}
+    {r&&n>0&&!ckOk&&<div className="panel"><b>Check-in {done+1} of {n}.</b> {now<due?`Opens in ${fmt((due-now)/1000)}.`:`Open now, closes in ${fmt((miss-now)/1000)}. Missing it resets your progress.`}
+      <div className="row"><button disabled={now<due} onClick={()=>run('checkin',{id:it.id})}>I'm still sure</button></div></div>}
+    {r&&left<=0&&ckOk&&it.reflect&&!r.has_refl&&<div className="panel"><Reflect onDone={t=>run('reflect',{id:it.id,text:t})}/></div>}
+    {r&&left<=0&&ckOk&&reflOk&&!exDone&&<div className="panel"><Extra key={it.id+'-'+r.ex.filter(x=>x.done).length+'-'+r.ex.filter(x=>x.quiz).length} id={it.id} run={run} ex={r.ex}/></div>}
+    {r&&left<=0&&ckOk&&reflOk&&exDone&&!r.phrase_at&&<div className="panel"><Phrase phrase={d.phrase} onDone={t=>run('phrase',{id:it.id,text:t})}/></div>}
     {r&&left<=0&&r.phrase_at&&!revealed&&(it.kh&&!r.approved?<p className="note">Waiting for {it.kh} to approve. Message them to open Airlock, Keyholder tab. They must verify it is really you. Approval lasts 30 minutes.</p>
-      :<><p className="ok">{it.kh?'Keyholder approved.':'All steps done.'}</p><button onClick={reveal}>Reveal for 5 minutes</button></>)}
-    {revealed&&!cap&&<><Secret s={s}/><div className="clock" style={{fontSize:'1.4rem'}}>{fmt((T(s.until)-now)/1000)}</div><p className="note">After it hides, change the password on the device, then save the new one here.</p></>}
-    {r&&!r.reveal_until&&<button className="ghost" onClick={()=>run('cancel',{id:it.id})}>Cancel request</button>}
-    {canDel&&(it.delete_after?<div className="note">Deletion scheduled for {new Date(it.delete_after).toLocaleString()}.
-      <div className="row"><button className="ghost" disabled={T(it.delete_after)>now} onClick={()=>run('del_confirm',{id:it.id})}>Delete now</button><button className="ghost" onClick={()=>run('del_cancel',{id:it.id})}>Keep it</button></div></div>
-      :<button className="ghost" onClick={()=>run('del_request',{id:it.id})}>Schedule deletion (7 days)</button>)}
+      :<div className="panel"><p className="ok" style={{margin:0}}><b>{it.kh?'Keyholder approved.':'All steps done.'}</b> The secret will show for 5 minutes.</p><div className="row"><button onClick={reveal}>Reveal now</button></div></div>)}
+    {revealed&&!cap&&<div className="panel warn"><Secret s={s}/><div className="bar"><i style={{width:`${Math.max(0,(T(s.until)-now)/3e3)}%`}}/></div>
+      <p style={{margin:0}}>Hides in <b>{fmt((T(s.until)-now)/1000)}</b>. After it hides, change the password on the device, then save the new one here.</p></div>}
+    <div className="row">
+      {r&&!r.reveal_until&&<button className="ghost" onClick={()=>run('cancel',{id:it.id})}>Cancel request</button>}
+      {canDel&&!it.delete_after&&<button className="ghost" onClick={()=>run('del_request',{id:it.id})}>Schedule deletion (7 days)</button>}</div>
+    {canDel&&it.delete_after&&<div className="note">Deletion scheduled for {new Date(it.delete_after).toLocaleString()}.
+      <div className="row"><button className="ghost" disabled={T(it.delete_after)>now} onClick={()=>run('del_confirm',{id:it.id})}>Delete now</button><button className="ghost" onClick={()=>run('del_cancel',{id:it.id})}>Keep it</button></div></div>}
   </section>;
 }
 function Phrase({phrase,onDone}){
