@@ -27,7 +27,7 @@ Create a private repo and upload this folder's contents so `package.json` is at 
 ## 4. How people use it
 1. **Sign up** with a username (3 to 24 letters, numbers, underscores) and a 10+ character password.
 2. **Two-factor is mandatory.** The first screen forces setup: add the key to an authenticator app, enter the code, and save the 8 recovery codes.
-3. **Keyholder code.** Every account has a keyholder code (Security tab). To pick someone as your keyholder, they sign up, finish 2FA, and send you their code. You enter it when saving a vault item. It is permanent, can't be your own, and only works for accounts that finished 2FA.
+3. **Keyholder (optional).** Every account has a keyholder code (Security tab). To pick someone as your keyholder, they sign up, finish 2FA, and send you their code. You can enter it when saving a vault item, or **add one later** from the vault's card (only while no request is running). Adding a keyholder is instant because it only makes the vault stronger. Once set it is permanent, can't be your own, and only works for accounts that finished 2FA. Without a keyholder the vault still works: the waiting, tasks and reveal window all apply, but nobody else has to approve.
 4. **Add a secret** (text, password, PIN or photo) and choose rules:
 
 | Preset | Requirements |
@@ -38,7 +38,7 @@ Create a private repo and upload this folder's contents so `package.json` is at 
 
    Optionally add 0, 1 or 2 random extra tasks per request: read a Bible passage (timer, detail quiz, and keyholder confirmation), a puzzle, or copy a passage.
 5. **Request access** and work through the steps in order. Check-ins have time windows, and missing one resets progress.
-6. **Keyholder approves.** There are no emails, so **message your keyholder** (WhatsApp, call) to open Airlock > Keyholder tab. That tab refreshes every 15 seconds. They verify you by call or video, then approve. Approval lasts 30 minutes.
+6. **Keyholder approves** (only if the item has one). There are no emails, so **message your keyholder** (WhatsApp, call) to open Airlock > Keyholder tab. That tab refreshes every 15 seconds. They verify you by call or video, then approve. Approval lasts 30 minutes.
 7. **Reveal** for 5 minutes, then change the secret on the device and save the new one.
 8. **Time capsules** open on a date and can't be opened or deleted before then. Weaker rules and deletion take 7 days. Stronger rules apply instantly.
 
@@ -54,6 +54,7 @@ It is a separate managed login service with its own SDK and extra environment va
 
 ## 7. Honest limits
 - **You, the operator, can decrypt everyone's secrets** (you hold `MASTER_KEY` and the database). Tell users plainly, and only hold what you are willing to hold.
+- **No keyholder = self-discipline only.** Without one, you are the only check, and reading tasks are verified by the quiz alone.
 - **Keyholder cheating:** without email checks, an owner could create a second account and use it as their own keyholder. Airlock cannot tell two accounts belong to one person. Only pick a real person, and keyholders should verify by call.
 - Reading checks can't prove someone read a text. The keyholder conversation is the real check.
 - No email, push notifications or reminders: owners and keyholders must open the app. No account deletion or admin panel yet.

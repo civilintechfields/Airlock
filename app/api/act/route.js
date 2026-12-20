@@ -16,6 +16,11 @@ const DUMMY=hashPw('dummy-password');
 async function checkCode(u,c){c=String(c||'').trim().toLowerCase();if(/^\d{6}$/.test(c))return verify(dec(u.totp,u.id),c);const rec=u.recovery||[],h=sha(c);if(!rec.includes(h))return false;await sql`update air_users set recovery=${JSON.stringify(rec.filter(x=>x!==h))}::jsonb where id=${u.id}`;return true}
 async function failUser(u){if(u)await sql`update air_users set failed=failed+1,locked_until=case when failed+1>=5 then now()+interval '15 minutes' else locked_until end where id=${u.id}`;await wait(800)}
 const COOKIE={httpOnly:true,secure:process.env.NODE_ENV==='production',sameSite:'lax',maxAge:604800,path:'/'};
+async function findKh(code,U){
+  const [k]=await sql`select id from air_users where kcode=${norm(code)} and totp is not null`;
+  if(!k)return{err:'That keyholder code is not valid. Ask them to open Airlock > Security and send you their code.'};
+  if(k.id===U.id)return{err:'You cannot be your own keyholder'};return{id:k.id};
+}
 export async function POST(req){try{return await handle(req)}catch(e){console.error(e);return J({err:String(e?.message).includes('DATABASE_URL')?'Server is not configured: DATABASE_URL is missing.':'Server error. Please try again.'},500)}}
 async function handle(req){
   let b;try{b=await req.json()}catch{return J({err:'bad request'},400)}
@@ -105,13 +110,7 @@ async function handle(req){
     const [n]=await sql`select count(*)::int n from air_items where owner_id=${U.id}`;
     if(n.n>=20)return J({err:'You can store at most 20 items'},400);
     let kid=null;
-    if(!cap){
-      const kc=norm(b.keyholder);
-      const [k]=await sql`select id from air_users where kcode=${kc} and totp is not null`;
-      if(!k)return J({err:'That keyholder code is not valid. Ask them to open Airlock > Security and send you their code.'},400);
-      if(k.id===U.id)return J({err:'You cannot be your own keyholder'},400);
-      kid=k.id;
-    }
+    if(!cap&&norm(b.keyholder)){const k=await findKh(b.keyholder,U);if(k.err)return J({err:k.err},400);kid=k.id}
     const key=P[b.preset]?b.preset:'standard',p=P[key],ex=Math.min(2,Math.max(0,Math.floor(+b.extras||0)));
     await sql`insert into air_items(owner_id,keyholder_id,title,enc,kind,mode,unlock_at,preset,cooldown_min,checkins,gap_min,window_min,reflect,extras) values(${U.id},${kid},${title},${enc(sec,U.id)},${photo?'photo':'text'},${cap?'capsule':'vault'},${cap?new Date(b.unlock).toISOString():null},${key},${p.c},${p.n},${p.g},${p.w},${p.r},${cap?0:ex})`;
     return J({});
@@ -160,6 +159,11 @@ async function handle(req){
   if(a==='rotate'){
     const sec=String(b.secret||'');if(!sec||sec.length>5000)return J({err:'Enter the new secret'},400);
     await sql`update air_items set enc=${enc(sec,U.id)},rotate_due=false where id=${id} and owner_id=${U.id} and kind='text' and not exists(select 1 from air_requests where item_id=${id} and status='active')`;return J({});
+  }
+  if(a==='set_kh'){
+    const k=await findKh(b.keyholder,U);if(k.err)return J({err:k.err},400);
+    const n=await sql`update air_items set keyholder_id=${k.id} where id=${id} and owner_id=${U.id} and mode='vault' and keyholder_id is null and not exists(select 1 from air_requests where item_id=${id} and status='active') returning id`;
+    return n.length?J({}):J({err:'A keyholder can only be added to a vault item that has none, while no request is running.'},400);
   }
   const [r]=await sql`select i.title,i.keyholder_id k,i.reflect,r.extras,r.id,r.phrase_at,r.reveal_until,r.reflection,i.enc,i.kind,(r.reveal_until is null or r.reveal_until>now()) live,(r.approved_at is not null and r.approved_at>now()-interval '30 minutes') approved,(now()>=r.started_at+i.cooldown_min*interval '1 minute') cooled,(i.checkins=0 or r.checkins_done>=i.checkins) ck from air_requests r join air_items i on i.id=r.item_id where r.item_id=${id} and i.owner_id=${U.id} and r.status='active'`;
   if(a==='checkin'){

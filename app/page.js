@@ -82,10 +82,10 @@ export default function Home(){
         {cap?<label>Unlocks at<input type="datetime-local" value={f.unlock} onChange={e=>setF({...f,unlock:e.target.value})}/></label>
           :<><label>Rules<select value={f.preset} onChange={e=>setF({...f,preset:e.target.value})}>{Object.entries(PRE).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
           <label>Random extra tasks (reading, puzzle, copy-a-passage)<select value={f.extras} onChange={e=>setF({...f,extras:+e.target.value})}><option value={0}>None</option><option value={1}>1 picked at random each request</option><option value={2}>2 picked at random each request</option></select></label>
-          <label>Keyholder's code (required)<input autoCapitalize="none" placeholder="abcde-12345" value={f.keyholder} onChange={e=>setF({...f,keyholder:e.target.value})}/></label>
+          <label>Keyholder's code (optional, you can add one later)<input autoCapitalize="none" placeholder="abcde-12345" value={f.keyholder} onChange={e=>setF({...f,keyholder:e.target.value})}/></label>
           <p className="mute">The keyholder needs their own Airlock account. They find their code under Security and send it to you.</p>
-          <label className="check"><input type="checkbox" checked={f.ok} onChange={e=>setF({...f,ok:e.target.checked})}/>The keyholder can never be changed or removed, and must approve every reveal.</label></>}
-        <button className="wide" disabled={!f.secret||!f.title||(cap&&!f.unlock)||(!cap&&(!f.keyholder||!f.ok))} onClick={async()=>{const x=await run('add',{...f,unlock:f.unlock?new Date(f.unlock).toISOString():''});if(x.ok)setF({...f,secret:'',keyholder:'',ok:false})}}>Save to vault</button>
+          {f.keyholder&&<label className="check"><input type="checkbox" checked={f.ok} onChange={e=>setF({...f,ok:e.target.checked})}/>The keyholder can never be changed or removed, and must approve every reveal.</label>}</>}
+        <button className="wide" disabled={!f.secret||!f.title||(cap&&!f.unlock)||(!cap&&f.keyholder&&!f.ok)} onClick={async()=>{const x=await run('add',{...f,unlock:f.unlock?new Date(f.unlock).toISOString():''});if(x.ok)setF({...f,secret:'',keyholder:'',ok:false})}}>Save to vault</button>
         {cap&&<p className="mute">A capsule cannot be opened or deleted before its time.</p>}</details></>}
     {tab==='keyholder'&&<>
       <p className="sub">Requests from people who named you as their keyholder. Never approve unless you have verified them yourself.</p>
@@ -122,6 +122,7 @@ function Card({it,d,now,run,show,setShow}){
   return <section className="card" data-s={st[1]}>
     <div className="chead"><h2>{it.title}</h2><span className={'chip '+st[1]}>{st[0]}</span></div>
     {steps&&<Steps list={steps}/>}
+    {!cap&&!it.kh&&!r&&<AddKh onSave={c=>run('set_kh',{id:it.id,keyholder:c})}/>}
     {it.kh&&<p className="mute">Keyholder: {it.kh} (permanent)</p>}
     {cap&&unlock>0&&<><div className="clock">{fmt(unlock)}</div><p className="mute">Time capsule. Locked until {new Date(it.unlock_at).toLocaleString()}.</p></>}
     {cap&&unlock<=0&&!s&&<button onClick={async()=>{const x=await run('open',{id:it.id});if(x.ok)setShow({...show,[it.id]:{...x,until:'2999-01-01'}})}}>Open capsule</button>}
@@ -186,4 +187,12 @@ function Extra({id,run,ex}){
   return <>{head}<p>{x.t==='read'?`Answer from memory about ${x.ref}. A wrong answer resets your reading time.`:'Solve these.'}</p>
     {x.qs.map((q,i)=><label key={i}>{q}<input value={a[i]||''} onChange={e=>{const c=[...a];c[i]=e.target.value;setA(c)}}/></label>)}
     <button onClick={async()=>{const r=await run('x_answer',{id,answers:a});if(!r.ok)get()}}>Submit answers</button></>;
+}
+
+function AddKh({onSave}){
+  const [o,setO]=useState(false),[c,setC]=useState(''),[ok,setOk]=useState(false);
+  if(!o)return <p className="mute">No keyholder yet. <button type="button" className="link" onClick={()=>setO(true)}>Add a keyholder</button> for stronger protection.</p>;
+  return <div className="note"><label>Keyholder's code<input autoCapitalize="none" placeholder="abcde-12345" value={c} onChange={e=>setC(e.target.value)}/></label>
+    <label className="check"><input type="checkbox" checked={ok} onChange={e=>setOk(e.target.checked)}/>Permanent: they can never be changed or removed, and must approve every reveal.</label>
+    <div className="row"><button disabled={!c||!ok} onClick={()=>onSave(c)}>Add keyholder</button><button className="ghost" onClick={()=>setO(false)}>Cancel</button></div></div>;
 }
