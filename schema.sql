@@ -1,5 +1,5 @@
--- Airlock database schema. The app also creates this automatically on first request,
--- so running it by hand is optional. Safe to run more than once.
+-- Airlock database schema and migrations. The app also applies all of this automatically,
+-- so running it by hand is optional. Safe to run more than once, keeps existing data.
 
 create table if not exists air_users(id serial primary key,username text unique not null,pw text not null,kcode text unique not null,totp text,totp_pending text,recovery jsonb not null default '[]'::jsonb,failed int not null default 0,locked_until timestamptz,ip_hash text,created_at timestamptz not null default now());
 
