@@ -39,8 +39,16 @@ Create a private repo and upload this folder's contents so `package.json` is at 
    Optionally add 0, 1 or 2 random extra tasks per request: read a Bible passage (timer, detail quiz, and keyholder confirmation), a puzzle, or copy a passage.
 5. **Request access** and work through the steps in order. Check-ins have time windows, and missing one resets progress.
 6. **Keyholder approves** (only if the item has one). There are no emails, so **message your keyholder** (WhatsApp, call) to open Airlock > Keyholder tab. That tab refreshes every 15 seconds. They verify you by call or video, then approve. Approval lasts 30 minutes.
-7. **Reveal** for 5 minutes, then change the secret on the device and save the new one.
+7. **Reveal** for 5 minutes. If rotation is on (the default for text secrets), the item then asks you to change the secret on the device and save the new value, so the revealed one stops working. You choose this per item with the "Require a new secret after every reveal" option. Turning rotation **on** is instant, turning it **off** takes 7 days. Photos are never rotated.
 8. **Time capsules** open on a date and can't be opened or deleted before then. Weaker rules and deletion take 7 days. Stronger rules apply instantly.
+
+## 4b. Moving in secrets you already use
+Open **My vaults > Import existing secrets** and paste one per line as `name: secret` (up to 20 at a time). Pick the rules, optional keyholder code and rotation settings once and they apply to every line. Everything is encrypted before it is stored.
+
+Tick **"I will change each one on its device right after importing"** (recommended). Each imported item then asks for a new value straight away. Do that: set a new random password on the device, save it in Airlock, and the old one you still remember stops working. If you skip it, the imported secret stays valid and you may still know it, so the vault only helps if you really forget it.
+
+## 4c. Upgrading a deployment that is already live
+No manual migration. Every startup runs idempotent statements that create what is missing and upgrade existing tables in place, keeping all users, secrets and requests. This release adds the rotation columns (existing items keep rotation on) and repairs any photo item that was stuck waiting for a rotation. Redeploy and you are done. Keep the same `MASTER_KEY` and `SESSION_SECRET`, or stored secrets and logins stop working.
 
 ## 5. Accounts and recovery
 - 5 wrong logins locks the account for 15 minutes. No more than 5 signups per hour from one network.
