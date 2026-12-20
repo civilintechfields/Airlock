@@ -11,6 +11,7 @@ const norm=x=>String(x||'').trim().toLowerCase();
 const J=(o,s=200)=>Response.json(o,{status:s});
 const P={impulse:{c:30,n:0,g:0,w:0,r:false},standard:{c:1440,n:2,g:120,w:240,r:true},strict:{c:4320,n:3,g:1200,w:480,r:true}};
 const setRules=(id,k)=>{const p=P[k];return sql`update air_items set preset=${k},cooldown_min=${p.c},checkins=${p.n},gap_min=${p.g},window_min=${p.w},reflect=${p.r},pend_preset=null,pend_at=null where id=${id}`};
+const ins=(U,o)=>{const p=P[o.key];return sql`insert into air_items(owner_id,keyholder_id,title,enc,kind,mode,unlock_at,preset,cooldown_min,checkins,gap_min,window_min,reflect,extras,rotate,rotate_due) values(${U.id},${o.kid},${o.title},${enc(o.sec,U.id)},${o.photo?'photo':'text'},${o.cap?'capsule':'vault'},${o.unlock||null},${o.key},${p.c},${p.n},${p.g},${p.w},${p.r},${o.ex},${o.rot},${!!o.due})`};
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const DUMMY=hashPw('dummy-password');
 async function checkCode(u,c){c=String(c||'').trim().toLowerCase();if(/^\d{6}$/.test(c))return verify(dec(u.totp,u.id),c);const rec=u.recovery||[],h=sha(c);if(!rec.includes(h))return false;await sql`update air_users set recovery=${JSON.stringify(rec.filter(x=>x!==h))}::jsonb where id=${u.id}`;return true}
@@ -91,9 +92,10 @@ async function handle(req){
   }
   if(a==='list'){
     for(const x of await sql`select id,pend_preset from air_items where owner_id=${U.id} and pend_at<=now()`)await setRules(x.id,x.pend_preset);
+    await sql`update air_items set rotate=false,rotate_due=false,rot_off_at=null where owner_id=${U.id} and rot_off_at<=now()`;
     await sql`update air_requests set status='done' where status='active' and reveal_until<now()`;
     await sql`update air_requests r set checkins_done=0,last_checkin_at=now() from air_items i where r.item_id=i.id and r.status='active' and i.checkins>0 and r.checkins_done<i.checkins and now()>r.last_checkin_at+(i.gap_min+i.window_min)*interval '1 minute'`;
-    const items=await sql`select i.id,i.title,i.kind,i.mode,i.unlock_at,i.preset,i.cooldown_min,i.checkins,i.gap_min,i.window_min,i.reflect,i.extras,i.rotate_due,i.delete_after,i.pend_preset,i.pend_at,k.username ke from air_items i left join air_users k on k.id=i.keyholder_id where i.owner_id=${U.id} order by i.id`;
+    const items=await sql`select i.id,i.title,i.kind,i.mode,i.unlock_at,i.preset,i.cooldown_min,i.checkins,i.gap_min,i.window_min,i.reflect,i.extras,i.rotate,i.rot_off_at,i.rotate_due,i.delete_after,i.pend_preset,i.pend_at,k.username ke from air_items i left join air_users k on k.id=i.keyholder_id where i.owner_id=${U.id} order by i.id`;
     const reqs=await sql`select r.item_id,r.extras,r.started_at,r.phrase_at,r.reveal_until,r.checkins_done,r.last_checkin_at,(r.reflection is not null) has_refl,(r.approved_at is not null and r.approved_at>now()-interval '30 minutes') approved from air_requests r join air_items i on i.id=r.item_id where i.owner_id=${U.id} and r.status='active'`;
     const rq=reqs.map(({extras,...q})=>({...q,ex:(extras||[]).map(x=>({t:x.t,done:x.done,quiz:!!x.quiz_ok}))}));
     const [c]=await sql`select count(*)::int n from air_requests r join air_items i on i.id=r.item_id where i.owner_id=${U.id} and r.status='cancelled'`;
@@ -112,8 +114,21 @@ async function handle(req){
     let kid=null;
     if(!cap&&norm(b.keyholder)){const k=await findKh(b.keyholder,U);if(k.err)return J({err:k.err},400);kid=k.id}
     const key=P[b.preset]?b.preset:'standard',p=P[key],ex=Math.min(2,Math.max(0,Math.floor(+b.extras||0)));
-    await sql`insert into air_items(owner_id,keyholder_id,title,enc,kind,mode,unlock_at,preset,cooldown_min,checkins,gap_min,window_min,reflect,extras) values(${U.id},${kid},${title},${enc(sec,U.id)},${photo?'photo':'text'},${cap?'capsule':'vault'},${cap?new Date(b.unlock).toISOString():null},${key},${p.c},${p.n},${p.g},${p.w},${p.r},${cap?0:ex})`;
+    await ins(U,{kid,title,sec,photo,cap,unlock:cap?new Date(b.unlock).toISOString():null,key,ex:cap?0:ex,rot:!cap&&!photo&&b.rotate!==false});
     return J({});
+  }
+  if(a==='import'){
+    const list=Array.isArray(b.items)?b.items:[];
+    if(!list.length||list.length>20)return J({err:'Import between 1 and 20 secrets at a time'},400);
+    const [n]=await sql`select count(*)::int n from air_items where owner_id=${U.id}`;
+    if(n.n+list.length>20)return J({err:`You can store at most 20 items (you have ${n.n})`},400);
+    const rows=[];
+    for(const [i,x] of list.entries()){const t=String(x?.title||'').trim().slice(0,80),sec=String(x?.secret||'');
+      if(!t||!sec||sec.length>5000)return J({err:`Line ${i+1}: needs a name and a secret (max 5000 characters)`},400);rows.push({title:t,sec})}
+    let kid=null;if(norm(b.keyholder)){const k=await findKh(b.keyholder,U);if(k.err)return J({err:k.err},400);kid=k.id}
+    const key=P[b.preset]?b.preset:'standard',ex=Math.min(2,Math.max(0,Math.floor(+b.extras||0)));
+    for(const x of rows)await ins(U,{kid,title:x.title,sec:x.sec,photo:false,cap:false,unlock:null,key,ex,rot:b.rotate!==false,due:!!b.rotateNow});
+    return J({count:rows.length});
   }
   // keyholder duties
   if(a==='kh_list'){
@@ -159,6 +174,11 @@ async function handle(req){
   if(a==='rotate'){
     const sec=String(b.secret||'');if(!sec||sec.length>5000)return J({err:'Enter the new secret'},400);
     await sql`update air_items set enc=${enc(sec,U.id)},rotate_due=false where id=${id} and owner_id=${U.id} and kind='text' and not exists(select 1 from air_requests where item_id=${id} and status='active')`;return J({});
+  }
+  if(a==='set_rotate'){
+    if(b.rotate)await sql`update air_items set rotate=true,rot_off_at=null where id=${id} and owner_id=${U.id} and kind='text'`;
+    else await sql`update air_items set rot_off_at=coalesce(rot_off_at,now()+interval '7 days') where id=${id} and owner_id=${U.id} and kind='text' and rotate`;
+    return J({});
   }
   if(a==='set_kh'){
     const k=await findKh(b.keyholder,U);if(k.err)return J({err:k.err},400);
@@ -212,7 +232,7 @@ async function handle(req){
   }
   if(a==='reveal'){
     if(!ready||!r.phrase_at||!r.live||(r.k&&!r.approved&&!r.reveal_until))return J({err:'Not allowed yet'},403);
-    if(!r.reveal_until){await sql`update air_requests set reveal_until=now()+interval '5 minutes' where id=${r.id}`;await sql`update air_items set rotate_due=true where id=${id}`}
+    if(!r.reveal_until){await sql`update air_requests set reveal_until=now()+interval '5 minutes' where id=${r.id}`;await sql`update air_items set rotate_due=true where id=${id} and rotate and kind='text'`}
     const [u]=await sql`select reveal_until from air_requests where id=${r.id}`;
     return J({secret:dec(r.enc,U.id),kind:r.kind,until:u.reveal_until});
   }

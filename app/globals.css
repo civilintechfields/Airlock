@@ -106,3 +106,4 @@ details.add>*:not(summary){margin-left:20px;margin-right:20px}details.add>*:last
 
 .item>p.mute{margin:12px 0 0}
 .acct{margin-left:auto}
+details.add>button.wide{width:calc(100% - 40px)}

@@ -23,7 +23,8 @@ export default function Home(){
   const [err,setErr]=useState(''),[msg,setMsg]=useState(''),[show,setShow]=useState({});
   const [mode,setMode]=useState('login'),[au,setAu]=useState({username:'',pw:'',code:''}),[need,setNeed]=useState(false);
   const [tf,setTf]=useState(null),[code,setCode]=useState(''),[codes,setCodes]=useState(null),[cp,setCp]=useState({old:'',nw:''});
-  const [f,setF]=useState({title:'Router admin',secret:'',kind:'text',mode:'vault',preset:'standard',extras:0,unlock:'',keyholder:'',ok:false});
+  const [f,setF]=useState({title:'Router admin',secret:'',kind:'text',mode:'vault',preset:'standard',extras:0,unlock:'',keyholder:'',ok:false,rotate:true});
+  const [imp,setImp]=useState({text:'',preset:'standard',extras:0,keyholder:'',ok:false,rotate:true,rotateNow:true}),[impMsg,setImpMsg]=useState('');
 
   const boot=useCallback(async()=>{const r=await api('me');if(!r.ok){setView('auth');return}setMe(r);setView(r.has2fa?(r.mfa?'app':'auth'):'setup')},[]);
   useEffect(()=>{boot()},[boot]);
@@ -74,6 +75,7 @@ export default function Home(){
 
   if(!d)return <main className="narrow"><p className="sub">Loading…</p></main>;
   const cap=f.mode==='capsule';
+  const parsed=imp.text.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const m=l.match(/^([^:\t]+)[:\t]\s*(.+)$/);return m?{title:m[1].trim(),secret:m[2].trim()}:null}),rows=parsed.filter(Boolean),bad=parsed.length-rows.length;
   const act=async(a,rid)=>{setErr('');const r=await api(a,{rid});if(!r.ok)setErr(r.err||'Failed');load()};
   const TABS=[['vaults','My vaults','lock'],['keyholder','Keyholder','shield'],['security','Security','key']];
   return <>
@@ -97,9 +99,22 @@ export default function Home(){
           <label>Random extra tasks (reading, puzzle, copy-a-passage)<select value={f.extras} onChange={e=>setF({...f,extras:+e.target.value})}><option value={0}>None</option><option value={1}>1 picked at random each request</option><option value={2}>2 picked at random each request</option></select></label>
           <label>Keyholder's code (optional, you can add one later)<input autoCapitalize="none" placeholder="abcde-12345" value={f.keyholder} onChange={e=>setF({...f,keyholder:e.target.value})}/></label>
           <p className="mute">The keyholder needs their own Airlock account. They find their code under Security and send it to you.</p>
-          {f.keyholder&&<label className="check"><input type="checkbox" checked={f.ok} onChange={e=>setF({...f,ok:e.target.checked})}/>The keyholder can never be changed or removed, and must approve every reveal.</label>}</>}
+          {f.keyholder&&<label className="check"><input type="checkbox" checked={f.ok} onChange={e=>setF({...f,ok:e.target.checked})}/>The keyholder can never be changed or removed, and must approve every reveal.</label>}
+          {f.kind==='text'&&<label className="check"><input type="checkbox" checked={f.rotate} onChange={e=>setF({...f,rotate:e.target.checked})}/>Require a new secret after every reveal (recommended). Turning this off later takes 7 days.</label>}</>}
         <button className="wide" disabled={!f.secret||!f.title||(cap&&!f.unlock)||(!cap&&f.keyholder&&!f.ok)} onClick={async()=>{const x=await run('add',{...f,unlock:f.unlock?new Date(f.unlock).toISOString():''});if(x.ok)setF({...f,secret:'',keyholder:'',ok:false})}}>Save to vault</button>
-        {cap&&<p className="mute">A capsule cannot be opened or deleted before its time.</p>}</details></>}
+        {cap&&<p className="mute">A capsule cannot be opened or deleted before its time.</p>}</details>
+      <details className="card add"><summary>Import existing secrets</summary>
+        <p className="mute">Move passwords you already use into Airlock. One per line as <b>name: secret</b>. They are encrypted before they are stored. Clear this box afterwards.</p>
+        <label>Secrets<textarea rows={6} spellCheck={false} autoCapitalize="none" autoComplete="off" value={imp.text} onChange={e=>setImp({...imp,text:e.target.value})} placeholder={'Router admin: s3cret\nPhone passcode: 482193'}/></label>
+        <p className={bad?'err':'mute'}>{rows.length} ready{bad?`, ${bad} line${bad>1?'s':''} not understood (use name: secret)`:''}</p>
+        <div className="grid2"><label>Rules<select value={imp.preset} onChange={e=>setImp({...imp,preset:e.target.value})}>{Object.entries(PRE).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+          <label>Random extra tasks<select value={imp.extras} onChange={e=>setImp({...imp,extras:+e.target.value})}><option value={0}>None</option><option value={1}>1 per request</option><option value={2}>2 per request</option></select></label></div>
+        <label>Keyholder's code (optional)<input autoCapitalize="none" placeholder="abcde-12345" value={imp.keyholder} onChange={e=>setImp({...imp,keyholder:e.target.value})}/></label>
+        {imp.keyholder&&<label className="check"><input type="checkbox" checked={imp.ok} onChange={e=>setImp({...imp,ok:e.target.checked})}/>The keyholder can never be changed or removed, and must approve every reveal.</label>}
+        <label className="check"><input type="checkbox" checked={imp.rotate} onChange={e=>setImp({...imp,rotate:e.target.checked})}/>Require a new secret after every reveal (recommended)</label>
+        <label className="check"><input type="checkbox" checked={imp.rotateNow} onChange={e=>setImp({...imp,rotateNow:e.target.checked})}/>I will change each one on its device right after importing (recommended). Airlock then asks for the new value, so the old one you still remember stops working.</label>
+        <button className="wide" disabled={!rows.length||bad>0||(imp.keyholder&&!imp.ok)} onClick={async()=>{setImpMsg('');const x=await run('import',{items:rows,preset:imp.preset,extras:imp.extras,keyholder:imp.keyholder,rotate:imp.rotate,rotateNow:imp.rotateNow});if(x.ok){setImp({...imp,text:'',keyholder:'',ok:false});setImpMsg(`Imported ${x.count} secret${x.count>1?'s':''}.`)}}}>Import {rows.length||''} secret{rows.length===1?'':'s'}</button>
+        {impMsg&&<p className="ok">{impMsg}</p>}</details></>}
     {tab==='keyholder'&&<>
       <p className="sub">Requests from people who named you as their keyholder. Never approve unless you have verified them yourself.</p>
       {(!kh||kh.rows.length===0)&&<div className="card empty"><span className="badge"><Ico n="shield"/></span><h2>All quiet</h2><p className="mute">No active requests. This page refreshes by itself, so keep it open when someone is working through their steps.</p></div>}
@@ -145,6 +160,8 @@ function Card({it,d,now,run,show,setShow}){
     {!cap&&!r&&!it.rotate_due&&<div className="panel"><p className="mute" style={{margin:0}}>{PRE[it.preset]}</p>
       <div className="row"><button onClick={()=>run('request',{id:it.id})}>Request access</button></div>
       <label>Change rules <span className="mute">(weaker rules take 7 days)</span><select value={it.preset} onChange={e=>run('rules',{id:it.id,preset:e.target.value})}>{Object.entries(PRE).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+      {it.kind==='text'&&<label>After a reveal <span className="mute">(turning rotation off takes 7 days)</span><select value={it.rotate?'on':'off'} onChange={e=>run('set_rotate',{id:it.id,rotate:e.target.value==='on'})}><option value="on">Require a new secret</option><option value="off">Allow keeping the same secret</option></select></label>}
+      {it.rot_off_at&&<p className="note">Rotation turns off on {new Date(it.rot_off_at).toLocaleString()}. <button type="button" className="link" onClick={()=>run('set_rotate',{id:it.id,rotate:true})}>Cancel</button></p>}
       {it.pend_preset&&<p className="note">Weaker rules ({it.pend_preset}) apply on {new Date(it.pend_at).toLocaleString()}.</p>}</div>}
     {r&&left>0&&<div className="gaugebox"><Gauge value={Math.min(1,Math.max(0,1-left/total))} label={fmt(left)} sub="until the next step"/>
       <p className="mute" style={{flex:1,minWidth:180}}>The cooldown runs on server time, so changing your device clock does nothing. You can leave and come back.</p></div>}
@@ -156,7 +173,7 @@ function Card({it,d,now,run,show,setShow}){
     {r&&left<=0&&r.phrase_at&&!revealed&&(it.kh&&!r.approved?<p className="note">Waiting for {it.kh} to approve. Message them to open Airlock, Keyholder tab. They must verify it is really you. Approval lasts 30 minutes.</p>
       :<div className="panel"><p className="ok" style={{margin:0}}><b>{it.kh?'Keyholder approved.':'All steps done.'}</b> The secret will show for 5 minutes.</p><div className="row"><button onClick={reveal}>Reveal now</button></div></div>)}
     {revealed&&!cap&&<div className="panel warn"><Secret s={s}/><div className="bar"><i style={{width:`${Math.max(0,(T(s.until)-now)/3e3)}%`}}/></div>
-      <p style={{margin:0}}>Hides in <b>{fmt((T(s.until)-now)/1000)}</b>. After it hides, change the password on the device, then save the new one here.</p></div>}
+      <p style={{margin:0}}>Hides in <b>{fmt((T(s.until)-now)/1000)}</b>. {it.rotate?'After it hides, change the password on the device, then save the new one here.':'Rotation is off for this item, so the same secret stays valid afterwards.'}</p></div>}
     <div className="row">
       {r&&!r.reveal_until&&<button className="ghost" onClick={()=>run('cancel',{id:it.id})}>Cancel request</button>}
       {canDel&&!it.delete_after&&<button className="ghost" onClick={()=>run('del_request',{id:it.id})}>Schedule deletion (7 days)</button>}</div>
@@ -178,7 +195,7 @@ function Reflect({onDone}){
 }
 function RotateBox({onSave}){
   const [v,setV]=useState('');
-  return <><p className="note">This secret was revealed. Change it on the device now, then save the new one.</p>
+  return <><p className="note">Change this secret on the device now, then save the new value here so the old one stops working.</p>
     <div className="row"><input style={{flex:1,minWidth:200}} value={v} onChange={e=>setV(e.target.value)}/><button className="ghost" onClick={()=>setV(gen())}>Generate</button></div>
     <button disabled={!v} onClick={()=>onSave(v)}>Save new secret</button></>;
 }

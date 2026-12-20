@@ -14,3 +14,9 @@ create index if not exists air_items_kh on air_items(keyholder_id);
 create unique index if not exists air_req_one_active on air_requests(item_id) where status='active';
 
 create index if not exists air_users_ip on air_users(ip_hash,created_at);
+
+alter table air_items add column if not exists rotate boolean not null default true;
+
+alter table air_items add column if not exists rot_off_at timestamptz;
+
+update air_items set rotate=false,rotate_due=false where kind='photo' and (rotate or rotate_due);
