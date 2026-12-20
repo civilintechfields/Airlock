@@ -8,6 +8,9 @@ const PRE={impulse:'Impulse guard: 30 min wait, phrase',standard:'Standard: 24 h
 const toJpeg=f=>new Promise(res=>{const i=new Image();i.onload=()=>{const k=Math.min(1,1200/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',.7))};i.src=URL.createObjectURL(f)});
 const Secret=({s})=>s.kind==='photo'?<img src={s.secret} alt="" style={{maxWidth:'100%',borderRadius:4}}/>:<div className="secret">{s.secret}</div>;
 
+const Logo=({s=34})=><svg width={s} height={s} viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="none" stroke="currentColor" strokeWidth="3"/><circle cx="24" cy="24" r="12" fill="none" stroke="currentColor" strokeWidth="3" strokeDasharray="6 4"/><rect x="21.5" y="3" width="5" height="9" rx="1.5" fill="var(--warn)"/><circle cx="24" cy="24" r="4" fill="var(--warn)"/></svg>;
+const Steps=({list})=>{const c=list.findIndex(x=>!x[1]);return <ol className="steps">{list.map(([n,dn],i)=><li key={n} className={dn?'done':i===c?'now':''}>{dn?'✓ ':''}{n}</li>)}</ol>};
+
 export default function Home(){
   const [view,setView]=useState('loading'),[tab,setTab]=useState('vaults'),[me,setMe]=useState(null);
   const [d,setD]=useState(null),[kh,setKh]=useState(null),[off,setOff]=useState(0),[,tick]=useState(0);
@@ -28,6 +31,7 @@ export default function Home(){
   const run=async(a,x={})=>{setErr('');const r=await api(a,x);if(!r.ok){if(r.err==='auth')setView('auth');else setErr(r.err||'Failed')}await load();return r};
   const logout=async()=>{await api('logout');location.href='/'};
   const set=k=>e=>setAu({...au,[k]:e.target.value});
+  const sw=m=>{setMode(m);setErr('');setMsg('')};
 
   const go=async()=>{setErr('');setMsg('');
     if(mode==='login'){const r=await api('login',au);if(r.ok){setAu({email:'',pw:'',code:''});setNeed(false);await boot()}else{setNeed(!!r.need);setErr(r.need&&!au.code?'Enter your 2FA code (or a recovery code).':(r.err||''))}}
@@ -35,44 +39,46 @@ export default function Home(){
     else if(mode==='forgot'){await api('forgot',au);setMsg('If that account exists, a reset link was emailed.')}
     else{const r=await api('reset',{t:rt,pw:au.pw});if(r.ok){setMode('login');setMsg('Password changed. Log in.')}else setErr(r.err)}};
 
-  if(view==='loading')return <main><p className="sub">Loading…</p></main>;
-  if(view==='auth')return <main><h1>Airlock</h1><p className="sub">Lock away what you cannot be trusted with in a weak moment.</p>
-    <div className="card">{msg&&<p className="ok">{msg}</p>}
-      {mode!=='reset'&&<label>Email<input type="email" autoComplete="email" value={au.email} onChange={set('email')}/></label>}
-      {mode!=='forgot'&&<label>{mode==='reset'?'New password (10+ characters)':mode==='signup'?'Password (10+ characters)':'Password'}<input type="password" autoComplete={mode==='login'?'current-password':'new-password'} value={au.pw} onChange={set('pw')}/></label>}
-      {mode==='login'&&need&&<label>2FA code or recovery code<input autoComplete="one-time-code" value={au.code} onChange={set('code')}/></label>}
-      <button onClick={go}>{{login:'Log in',signup:'Create account',forgot:'Send reset link',reset:'Set new password'}[mode]}</button>
-      {err&&<p className="err">{err}</p>}
-      <div className="row" style={{marginTop:12}}>
-        {mode!=='login'&&<button className="ghost" onClick={()=>{setMode('login');setErr('');setMsg('')}}>Log in</button>}
-        {mode!=='signup'&&mode!=='reset'&&<button className="ghost" onClick={()=>{setMode('signup');setErr('');setMsg('')}}>Create account</button>}
-        {mode==='login'&&<button className="ghost" onClick={()=>{setMode('forgot');setErr('');setMsg('')}}>Forgot password</button>}</div></div></main>;
-  if(view==='setup')return <main><h1>Set up two-factor login</h1><p className="sub">Required. Airlock stays closed until this is on.</p>
+  if(view==='loading')return <main className="narrow"><p className="sub">Loading…</p></main>;
+  if(view==='auth')return <main className="narrow"><div className="hero"><Logo s={56}/><h1>Airlock</h1><p className="sub">Lock away what you cannot be trusted with in a weak moment.</p></div>
+    <form className="card" onSubmit={e=>{e.preventDefault();go()}}>
+      <h2>{{login:'Log in',signup:'Create your account',forgot:'Reset your password',reset:'Choose a new password'}[mode]}</h2>
+      {msg&&<p className="ok">{msg}</p>}
+      {mode!=='reset'&&<label>Email<input type="email" autoComplete="email" value={au.email} onChange={set('email')} required/></label>}
+      {mode!=='forgot'&&<label>{mode==='reset'?'New password (10+ characters)':mode==='signup'?'Password (10+ characters)':'Password'}<input type="password" autoComplete={mode==='login'?'current-password':'new-password'} value={au.pw} onChange={set('pw')} required/></label>}
+      {mode==='login'&&need&&<label>2FA code or recovery code<input autoComplete="one-time-code" value={au.code} onChange={set('code')} autoFocus/></label>}
+      <button type="submit" className="wide">{{login:'Log in',signup:'Create account',forgot:'Send reset link',reset:'Set new password'}[mode]}</button>
+      {err&&<p className="err" role="alert">{err}</p>}
+      <div className="links">
+        {mode!=='login'&&<button type="button" className="link" onClick={()=>sw('login')}>Log in</button>}
+        {mode!=='signup'&&mode!=='reset'&&<button type="button" className="link" onClick={()=>sw('signup')}>Create account</button>}
+        {mode==='login'&&<button type="button" className="link" onClick={()=>sw('forgot')}>Forgot password</button>}</div></form></main>;
+  if(view==='setup')return <main className="narrow"><div className="hero"><Logo s={56}/><h1>Two-factor login</h1><p className="sub">Required. Airlock stays closed until this is on.</p></div>
     <div className="card">{codes?<><p className="note">Save these recovery codes now. Each works once if you lose your phone. They will not be shown again.</p>
-      <div className="secret" style={{fontSize:'1rem'}}>{codes.join('  ')}</div><button onClick={()=>{setCodes(null);setView('app')}}>I saved them</button></>
-      :tf?<><p>Add this key to an authenticator app (time-based), or <a href={tf.uri}>tap here on a phone</a>. Then enter the 6-digit code.</p>
-        <div className="secret" style={{fontSize:'1rem'}}>{tf.secret}</div>
-        <input inputMode="numeric" autoComplete="one-time-code" placeholder="123456" value={code} onChange={e=>setCode(e.target.value)}/>
-        <button onClick={async()=>{setErr('');const r=await api('totp_confirm',{code});if(r.ok){setCodes(r.codes);setCode('')}else setErr(r.err)}}>Turn on 2FA</button>
-      </>:<button onClick={async()=>{setErr('');const r=await api('totp_start');r.ok?setTf(r):setErr(r.err)}}>Start setup</button>}
-      {err&&<p className="err">{err}</p>}</div><button className="ghost" onClick={logout}>Log out</button></main>;
+      <div className="secret small">{codes.join('   ')}</div><button className="wide" onClick={()=>{setCodes(null);setView('app')}}>I saved them</button></>
+      :tf?<form onSubmit={async e=>{e.preventDefault();setErr('');const r=await api('totp_confirm',{code});if(r.ok){setCodes(r.codes);setCode('')}else setErr(r.err)}}>
+        <p>Add this key to an authenticator app (time-based), or <a href={tf.uri}>tap here on a phone</a>. Then enter the 6-digit code.</p>
+        <div className="secret small">{tf.secret}</div>
+        <label>6-digit code<input inputMode="numeric" autoComplete="one-time-code" placeholder="123456" value={code} onChange={e=>setCode(e.target.value)} required/></label>
+        <button className="wide" type="submit">Turn on 2FA</button></form>
+      :<button className="wide" onClick={async()=>{setErr('');const r=await api('totp_start');r.ok?setTf(r):setErr(r.err)}}>Start setup</button>}
+      {err&&<p className="err" role="alert">{err}</p>}</div><div className="center"><button className="link" onClick={logout}>Log out</button></div></main>;
 
-  if(!d)return <main><p className="sub">Loading…</p></main>;
+  if(!d)return <main className="narrow"><p className="sub">Loading…</p></main>;
   const cap=f.mode==='capsule';
   const act=async(a,rid)=>{setErr('');const r=await api(a,{rid});if(!r.ok)setErr(r.err||'Failed');load()};
   return <main>
-    <h1>Airlock</h1>
-    <p className="sub">{me?.email}</p>
-    <div className="row" style={{marginBottom:16}}>
-      {[['vaults','My vaults'],['keyholder',`Keyholder${kh?.rows?.length?` (${kh.rows.length})`:''}`],['security','Security']].map(([k,v])=><button key={k} className={tab===k?'on':'ghost'} onClick={()=>setTab(k)}>{v}</button>)}</div>
-    {err&&<p className="err">{err}</p>}
+    <header className="top"><div className="brand"><Logo/><span>Airlock</span></div><span className="who">{me?.email}</span></header>
+    <nav className="tabs">{[['vaults','My vaults'],['keyholder',`Keyholder${kh?.rows?.length?` · ${kh.rows.length}`:''}`],['security','Security']].map(([k,v])=><button key={k} className={tab===k?'on':''} onClick={()=>setTab(k)}>{v}</button>)}</nav>
+    {err&&<p className="err banner" role="alert">{err}</p>}
     {tab==='vaults'&&<>
-      <p className="sub"><b>{d.days}</b> days since your last reveal. Requests cancelled: <b>{d.cancelled}</b></p>
+      <div className="stats"><div className="stat"><b>{d.days}</b><span>days since last reveal</span></div><div className="stat"><b>{d.cancelled}</b><span>requests cancelled</span></div></div>
+      {d.items.length===0&&<div className="card empty"><h2>Nothing locked yet</h2><p className="mute">Save a password, PIN or photo below. You will name a keyholder, someone you trust who must approve any reveal.</p></div>}
       {d.items.map(it=><Card key={it.id} it={it} d={d} now={now} run={run} show={show} setShow={setShow}/>)}
-      <section className="card"><h2>Add a secret</h2>
+      <details className="card add" open={d.items.length===0}><summary>Add a secret</summary>
         <label>Name<input value={f.title} onChange={e=>setF({...f,title:e.target.value})}/></label>
-        <div className="row"><label style={{flex:1}}>Type<select value={f.kind} onChange={e=>setF({...f,kind:e.target.value,secret:''})}><option value="text">Password, PIN or text</option><option value="photo">Photo</option></select></label>
-          <label style={{flex:1}}>Mode<select value={f.mode} onChange={e=>setF({...f,mode:e.target.value})}><option value="vault">Vault: request, wait, tasks, keyholder</option><option value="capsule">Time capsule: opens on a date</option></select></label></div>
+        <div className="grid2"><label>Type<select value={f.kind} onChange={e=>setF({...f,kind:e.target.value,secret:''})}><option value="text">Password, PIN or text</option><option value="photo">Photo</option></select></label>
+          <label>Mode<select value={f.mode} onChange={e=>setF({...f,mode:e.target.value})}><option value="vault">Vault: wait, tasks, keyholder</option><option value="capsule">Time capsule: opens on a date</option></select></label></div>
         {f.kind==='text'?<label>Secret<div className="row"><input style={{flex:1,minWidth:200}} value={f.secret} onChange={e=>setF({...f,secret:e.target.value})}/><button className="ghost" onClick={()=>setF({...f,secret:gen()})}>Generate</button></div></label>
           :<label>Photo<input type="file" accept="image/*" onChange={async e=>e.target.files[0]&&setF({...f,secret:await toJpeg(e.target.files[0])})}/></label>}
         {cap?<label>Unlocks at<input type="datetime-local" value={f.unlock} onChange={e=>setF({...f,unlock:e.target.value})}/></label>
@@ -80,24 +86,25 @@ export default function Home(){
           <label>Random extra tasks (reading, puzzle, copy-a-passage)<select value={f.extras} onChange={e=>setF({...f,extras:+e.target.value})}><option value={0}>None</option><option value={1}>1 picked at random each request</option><option value={2}>2 picked at random each request</option></select></label>
           <label>Keyholder's Airlock email (required)<input type="email" value={f.keyholder} onChange={e=>setF({...f,keyholder:e.target.value})}/></label>
           <p className="mute">They must already have an Airlock account. Ask them to sign up first.</p>
-          <label className="row"><input type="checkbox" style={{width:'auto'}} checked={f.ok} onChange={e=>setF({...f,ok:e.target.checked})}/>The keyholder can never be changed or removed, and must approve every reveal.</label></>}
-        <button disabled={!f.secret||!f.title||(cap&&!f.unlock)||(!cap&&(!f.keyholder||!f.ok))} onClick={async()=>{const x=await run('add',{...f,unlock:f.unlock?new Date(f.unlock).toISOString():''});if(x.ok)setF({...f,secret:'',keyholder:'',ok:false})}}>Save to vault</button>
-        {cap&&<p className="mute">A capsule cannot be opened or deleted before its time.</p>}</section></>}
+          <label className="check"><input type="checkbox" checked={f.ok} onChange={e=>setF({...f,ok:e.target.checked})}/>The keyholder can never be changed or removed, and must approve every reveal.</label></>}
+        <button className="wide" disabled={!f.secret||!f.title||(cap&&!f.unlock)||(!cap&&(!f.keyholder||!f.ok))} onClick={async()=>{const x=await run('add',{...f,unlock:f.unlock?new Date(f.unlock).toISOString():''});if(x.ok)setF({...f,secret:'',keyholder:'',ok:false})}}>Save to vault</button>
+        {cap&&<p className="mute">A capsule cannot be opened or deleted before its time.</p>}</details></>}
     {tab==='keyholder'&&<>
       <p className="sub">Requests from people who named you as their keyholder. Never approve unless you have verified them yourself.</p>
-      {(!kh||kh.rows.length===0)&&<div className="card"><p>No active requests. This page refreshes by itself.</p></div>}
-      {kh?.rows.map(r=><section className="card" key={r.id}><h2>{r.title}</h2><p className="mute">From {r.owner}. Started {new Date(r.started).toLocaleString()}. {r.progress}</p>
+      {(!kh||kh.rows.length===0)&&<div className="card empty"><h2>All quiet</h2><p className="mute">No active requests. This page refreshes by itself.</p></div>}
+      {kh?.rows.map(r=><section className="card" data-s={r.stage==='approve'&&!r.approved?'wait':''} key={r.id}><div className="chead"><h2>{r.title}</h2><span className={'chip '+(r.stage==='working'?'lock':r.approved?'ok':'wait')}>{r.stage==='working'?'In progress':r.approved?'Approved':'Needs you'}</span></div>
+        <p className="mute">From {r.owner}. Started {new Date(r.started).toLocaleString()}. {r.progress}</p>
         {r.stage==='working'&&<p>Still working through the steps. Nothing needed from you yet.</p>}
         {r.stage==='read'&&<><p className="note">They passed the quiz on <b>{r.confirm}</b>. Call or video them and ask about the passage in your own words. Confirm only if they clearly read it.</p>
           <button onClick={()=>act('kh_confirm',r.id)}>I checked. Reading verified</button></>}
         {r.stage==='approve'&&(r.approved?<p className="ok">You approved. They have 30 minutes to reveal it.</p>:<><p className="note">All steps done. Verify it is really them (call or video) before approving.</p>
           <div className="row"><button onClick={()=>act('kh_approve',r.id)}>I verified them. Approve</button><button className="ghost" onClick={()=>act('kh_deny',r.id)}>Deny</button></div></>)}
         {r.stage!=='approve'&&<button className="ghost" onClick={()=>act('kh_deny',r.id)}>Deny and close request</button>}</section>)}</>}
-    {tab==='security'&&<section className="card"><h2>Security</h2><p className="ok">Two-factor login is on.</p>
+    {tab==='security'&&<form className="card" onSubmit={async e=>{e.preventDefault();const r=await run('chpw',{old:cp.old,nw:cp.nw});if(r.ok){setCp({old:'',nw:''});setMsg('Password changed.')}}}><h2>Security</h2><p className="ok">Two-factor login is on.</p>
       <label>Current password<input type="password" autoComplete="current-password" value={cp.old} onChange={e=>setCp({...cp,old:e.target.value})}/></label>
       <label>New password (10+ characters)<input type="password" autoComplete="new-password" value={cp.nw} onChange={e=>setCp({...cp,nw:e.target.value})}/></label>
-      <button disabled={!cp.old||!cp.nw} onClick={async()=>{const r=await run('chpw',{old:cp.old,nw:cp.nw});if(r.ok){setCp({old:'',nw:''});setMsg('Password changed.')}}}>Change password</button>
-      {msg&&<p className="ok">{msg}</p>}<div style={{marginTop:16}}><button className="ghost" onClick={logout}>Log out</button></div></section>}
+      <button type="submit" disabled={!cp.old||!cp.nw}>Change password</button>
+      {msg&&<p className="ok">{msg}</p>}<div style={{marginTop:16}}><button type="button" className="ghost" onClick={logout}>Log out</button></div></form>}
   </main>;
 }
 
@@ -109,8 +116,12 @@ function Card({it,d,now,run,show,setShow}){
   const revealed=s&&T(s.until)>now,unlock=cap?(T(it.unlock_at)-now)/1000:0;
   const reveal=async()=>{const x=await run('reveal',{id:it.id});if(x.ok)setShow({...show,[it.id]:x})};
   const canDel=!r&&(!cap||unlock<=0),reflOk=!it.reflect||r?.has_refl,exDone=(r?.ex||[]).every(x=>x.done);
-  return <section className="card">
-    <h2>{it.title}</h2>
+  const rev=!!revealed&&!cap;
+  const st=cap?(unlock>0?['Sealed','lock']:['Open','ok']):r?(rev?['Revealed','warn']:r.phrase_at?(it.kh&&!r.approved?['Awaiting keyholder','wait']:['Ready','ok']):['In progress','wait']):['Locked','lock'];
+  const steps=r?[['Wait',left<=0],...(n>0?[['Check-ins',ckOk]]:[]),...(it.reflect?[['Reflection',!!r.has_refl]]:[]),...(it.extras>0?[['Tasks',exDone]]:[]),['Phrase',!!r.phrase_at],...(it.kh?[['Keyholder',!!r.approved]]:[]),['Reveal',rev]]:null;
+  return <section className="card" data-s={st[1]}>
+    <div className="chead"><h2>{it.title}</h2><span className={'chip '+st[1]}>{st[0]}</span></div>
+    {steps&&<Steps list={steps}/>}
     {it.kh&&<p className="mute">Keyholder: {it.kh} (permanent)</p>}
     {cap&&unlock>0&&<><div className="clock">{fmt(unlock)}</div><p className="mute">Time capsule. Locked until {new Date(it.unlock_at).toLocaleString()}.</p></>}
     {cap&&unlock<=0&&!s&&<button onClick={async()=>{const x=await run('open',{id:it.id});if(x.ok)setShow({...show,[it.id]:{...x,until:'2999-01-01'}})}}>Open capsule</button>}

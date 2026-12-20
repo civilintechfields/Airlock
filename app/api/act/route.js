@@ -15,7 +15,7 @@ const setRules=(id,k)=>{const p=P[k];return sql`update al_items set preset=${k},
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const DUMMY=hashPw('dummy-password');
 const COOKIE={httpOnly:true,secure:process.env.NODE_ENV==='production',sameSite:'lax',maxAge:604800,path:'/'};
-export async function POST(req){try{return await handle(req)}catch(e){console.error(e);return J({err:'Server error. Please try again.'},500)}}
+export async function POST(req){try{return await handle(req)}catch(e){console.error(e);return J({err:String(e?.message).includes('DATABASE_URL')?'Server is not configured: DATABASE_URL is missing.':'Server error. Please try again.'},500)}}
 async function handle(req){
   let b;try{b=await req.json()}catch{return J({err:'bad request'},400)}
   const jar=await cookies();await init();const a=String(b.a||'');
