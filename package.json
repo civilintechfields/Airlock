@@ -1,2 +1,2 @@
-{"name":"airlock","private":true,"scripts":{"dev":"next dev","build":"next build","start":"next start"},
+{"name":"airlock","private":true,"scripts":{"dev":"next dev","build":"next build","start":"next start","migrate":"node scripts/migrate-from-timevault.mjs"},
 "dependencies":{"@neondatabase/serverless":"^1.0.0","next":"^15.1.0","react":"^19.0.0","react-dom":"^19.0.0"}}

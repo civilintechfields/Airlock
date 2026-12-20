@@ -50,6 +50,25 @@ Tick **"I will change each one on its device right after importing"** (recommend
 ## 4c. Upgrading a deployment that is already live
 No manual migration. Every startup runs idempotent statements that create what is missing and upgrade existing tables in place, keeping all users, secrets and requests. This release adds the rotation columns (existing items keep rotation on) and repairs any photo item that was stuck waiting for a rotation. Redeploy and you are done. Keep the same `MASTER_KEY` and `SESSION_SECRET`, or stored secrets and logins stop working.
 
+## 4d. Migrating from the old single-user Time Vault
+If you have secrets stored in the earlier Time Vault app, move them into your Airlock account with the included script. It runs on your own computer (Node 18+), reads the old database, decrypts each secret with the old key, and re-encrypts it with your Airlock account's key.
+
+1. Sign up in Airlock and finish 2FA, so your account exists.
+2. In the project folder run `npm install` once.
+3. Try a dry run first (nothing is written):
+```
+OLD_DATABASE_URL="postgres://old-db-connection-string" \
+OLD_MASTER_KEY="the old app's MASTER_KEY" \
+DATABASE_URL="your Airlock Neon connection string" \
+MASTER_KEY="your Airlock MASTER_KEY" \
+node scripts/migrate-from-timevault.mjs --user yourusername --dry-run
+```
+4. Run it again without `--dry-run` to do the move.
+
+Leave out `OLD_DATABASE_URL` if the old tables are in the same Neon database, and `OLD_MASTER_KEY` if the key is unchanged. On Windows PowerShell set the variables first with `$env:NAME="value"`.
+
+What is carried over: titles, text and photo secrets, time capsules (with their unlock dates), rules (preset, check-ins, reflection, extra tasks), pending rotation flags, scheduled deletions and creation dates. What is not: old access requests (they restart fresh), the old login and 2FA, and keyholders. Old keyholders were email addresses, but Airlock keyholders are accounts, so the script lists the affected items and you use **Add a keyholder** on each card. Re-running is safe: items already copied are skipped. Items that cannot be decrypted are reported and the script exits with an error, which usually means a wrong `OLD_MASTER_KEY`. The old tables are only read, never changed, so keep them until you have checked everything.
+
 ## 5. Accounts and recovery
 - 5 wrong logins locks the account for 15 minutes. No more than 5 signups per hour from one network.
 - **Forgot password:** on the login screen choose "Forgot password" and enter your username, a 2FA code or an unused recovery code, and a new password.
